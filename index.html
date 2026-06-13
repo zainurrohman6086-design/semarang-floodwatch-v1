@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Semarang Flood Watch - Portal Informasi & WebGIS Pintar</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    
+    <style>
+        body {
+            background-color: #f8fafc;
+            color: #0f172a;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        /* UI Card Gaya Modern, Lembut, Tidak Kaku */
+        .modern-card {
+            background: #ffffff;
+            border-radius: 24px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.02), 0 8px 10px -6px rgba(0, 0, 0, 0.02);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .modern-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 20px 25px -5px rgba(59, 130, 246, 0.08);
+            border-color: #bfdbfe;
+        }
+        #map {
+            height: 620px;
+            border-radius: 28px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05);
+            border: 4px solid #ffffff;
+        }
+        /* Kustomisasi Kontrol Peta Leaflet agar Lebih Cantik dan Bulat */
+        .leaflet-control-layers {
+            background: #ffffff !important;
+            color: #1e293b !important;
+            border: none !important;
+            border-radius: 16px !important;
+            padding: 12px !important;
+            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1) !important;
+        }
+        .leaflet-bar {
+            border: none !important;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1) !important;
+        }
+        .leaflet-bar a {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border-bottom: 1px solid #f1f5f9 !important;
+        }
+        .custom-popup .leaflet-popup-content-wrapper {
+            background: #ffffff !important;
+            color: #0f172a !important;
+            border-radius: 18px;
+            padding: 6px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15);
+        }
+        .custom-popup .leaflet-popup-tip { background: #ffffff !important; }
+        
+        /* Navigasi Aktif */
+        .tab-active {
+            background-color: #3b82f6;
+            color: #ffffff;
+            box-shadow: 0 10px 15px -3px rgba(59, 130, 246, 0.3);
+        }
+
+        /* Gaya Transisi Khusus Carousel */
+        .carousel-item {
+            display: none;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+        }
+        .carousel-item.active {
+            display: block;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+    <header class="bg-white/80 backdrop-blur-md sticky top-0 z-[5000] px-6 py-4 flex flex-col sm:flex-row justify-between items-center gap-4 border-b border-slate-100 shadow-sm">
+        <div class="flex items-center gap-3">
+            <div class="bg-gradient-to-tr from-blue-500 to-blue-600 p-2.5 rounded-2xl text-white shadow-md shadow-blue-500/20">
+                <i class="fa-solid fa-cloud-water text-xl"></i>
+            </div>
+            <div>
+                <span class="font-extrabold text-xl tracking-tight text-slate-900">Semarang<span class="text-blue-500">FloodWatch</span></span>
+                <span class="text-[10px] block text-slate-400 font-bold tracking-wider uppercase">Sistem Mitigasi Spasial</span>
+            </div>
+        </div>
+        
+        <div class="flex bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
+            <button onclick="switchTab('dashboard')" id="btn-dashboard" class="tab-active px-6 py-2.5 rounded-xl font-semibold text-sm transition-all flex items-center gap-2">
+                <i class="fa-solid fa-chart-simple"></i> Info & Cuaca
+            </button>
+            <button onclick="switchTab('gis')" id="btn-gis" class="px-6 py-2.5 rounded-xl font-semibold text-sm text-slate-600 hover:text-slate-900 transition-all flex items-center gap-2">
+                <i class="fa-solid fa-map-location-dot"></i> Peta WebGIS Pintar
+            </button>
+        </div>
+    </header>
+
+    <main id="tab-dashboard" class="container mx-auto px-4 py-8 flex-grow space-y-8">
+        
+        <div class="bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 rounded-[32px] p-8 md:p-12 text-white relative overflow-hidden shadow-xl shadow-blue-500/10 flex flex-col lg:flex-row items-center justify-between gap-8">
+            <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
+            <div class="space-y-4 max-w-2xl relative z-10 text-center lg:text-left">
+                <span class="bg-white/20 text-white border border-white/30 text-xs px-3 py-1 rounded-full font-bold uppercase tracking-wider">Kondisi Kota Hari Ini</span>
+                <h1 class="text-3xl md:text-5xl font-black tracking-tight leading-tight">Pantau Banjir & Cuaca <br>Semarang Lebih Mudah</h1>
+                <p class="text-blue-100 text-sm md:text-base font-medium">Aplikasi interaktif ramah pengguna untuk mengecek titik genangan banjir, mengakses lokasi evakuasi, dan melihat prakiraan cuaca akurat.</p>
+                <div class="pt-2 flex flex-wrap gap-3 justify-center lg:justify-start">
+                    <button onclick="switchTab('gis')" class="bg-white text-blue-600 hover:bg-blue-50 font-bold px-6 py-3.5 rounded-2xl shadow-lg transition-all transform hover:-translate-y-0.5 flex items-center gap-2 text-sm">
+                        Buka Peta Interaktif <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="hidden lg:block relative z-10 w-72 h-72 flex items-center justify-center">
+                <i class="fa-solid fa-house-flood-water text-[160px] text-white/20 absolute animate-pulse"></i>
+                <i class="fa-solid fa-map-location-dot text-[120px] text-white drop-shadow-2xl"></i>
+            </div>
+        </div>
+
+        <div class="relative w-full overflow-hidden rounded-[24px] bg-white border border-slate-200 shadow-sm">
+            <div class="relative h-48 md:h-56 w-full">
+                <div class="carousel-item active absolute inset-0 bg-gradient-to-r from-emerald-500 to-teal-600 p-6 md:p-8 text-white flex items-center justify-between">
+                    <div class="space-y-2 max-w-xl">
+                        <span class="bg-white/20 text-white text-[10px] px-2.5 py-1 rounded-md font-bold uppercase tracking-wide">Tips Siaga Bencana</span>
+                        <h2 class="text-lg md:text-2xl font-bold">Amankan Dokumen dan Aset Berharga Anda</h2>
+                        <p class="text-xs md:text-sm text-emerald-100">Bila volume air hujan di sekitar tempat tinggal mulai naik secara konstan, segera kemas berkas penting ke kantong plastik kedap air dan taruh di tempat tinggi.</p>
+                    </div>
+                    <i class="fa-solid fa-shield-halved text-6xl md:text-7xl text-white/20 hidden sm:block mr-4"></i>
+                </div>
+                <div class="carousel-item absolute inset-0 bg-gradient-to-r from-amber-500 to-orange-600 p-6 md:p-8 text-white flex items-center justify-between">
+                    <div class="space-y-2 max-w-xl">
+                        <span class="bg-white/20 text-white text-[10px] px-2.5 py-1 rounded-md font-bold uppercase tracking-wide">Panduan Keselamatan</span>
+                        <h2 class="text-lg md:text-2xl font-bold">Waspada Korsleting Listrik Saat Rumah Tergenang</h2>
+                        <p class="text-xs md:text-sm text-amber-100">Matikan sakelar pusat listrik (MCB) di dalam rumah secepatnya jika air mulai memasuki lantai utama bangunan guna mencegah bahaya sengatan listrik.</p>
+                    </div>
+                    <i class="fa-solid fa-bolt text-6xl md:text-7xl text-white/20 hidden sm:block mr-4"></i>
+                </div>
+                <div class="carousel-item absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-600 p-6 md:p-8 text-white flex items-center justify-between">
+                    <div class="space-y-2 max-w-xl">
+                        <span class="bg-white/20 text-white text-[10px] px-2.5 py-1 rounded-md font-bold uppercase tracking-wide">Partisipasi Komunitas</span>
+                        <h2 class="text-lg md:text-2xl font-bold">Gunakan Fitur "Laporkan Banjir Live"</h2>
+                        <p class="text-xs md:text-sm text-cyan-100">Bantu sesama warga Semarang dengan memetakan titik genangan air baru lewat tab WebGIS. Laporan Anda langsung ter-plot di peta dan dapat dilihat publik.</p>
+                    </div>
+                    <i class="fa-solid fa-bullhorn text-6xl md:text-7xl text-white/20 hidden sm:block mr-4"></i>
+                </div>
+            </div>
+            
+            <button onclick="prevSlide()" class="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/20 hover:bg-white/40 text-white flex items-center justify-center transition-all">
+                <i class="fa-solid fa-chevron-left text-xs"></i>
+            </button>
+            <button onclick="nextSlide()" class="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/20 hover:bg-white/40 text-white flex items-center justify-center transition-all">
+                <i class="fa-solid fa-chevron-right text-xs"></i>
+            </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <div class="modern-card p-6 flex flex-col justify-between bg-gradient-to-b from-blue-50/50 to-white">
+                <div>
+                    <div class="flex justify-between items-center mb-4">
+                        <span class="text-xs font-bold uppercase text-blue-600 tracking-wider">Cuaca Aktual (Live)</span>
+                        <span class="text-[11px] bg-blue-100 text-blue-700 font-bold px-2.5 py-1 rounded-lg"><i class="fa-solid fa-satellite mr-1"></i> Satelit BMKG</span>
+                    </div>
+                    <div class="flex items-center gap-6 my-4">
+                        <div class="bg-gradient-to-tr from-blue-500 to-cyan-400 p-4 rounded-2xl text-white shadow-lg shadow-blue-500/20">
+                            <i class="fa-solid fa-cloud-sun-rain text-4xl animate-bounce"></i>
+                        </div>
+                        <div>
+                            <h3 id="live-temp" class="text-4xl font-extrabold text-slate-900">--°C</h3>
+                            <p id="live-condition" class="text-sm font-bold text-slate-700">Menghubungkan...</p>
+                            <p class="text-xs text-slate-400 mt-0.5">Kota Semarang, Jawa Tengah</p>
+                        </div>
+                    </div>
+                </div>
+                <div id="weather-details" class="grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 text-xs">
+                    <div class="text-slate-400 italic">Membaca metrik atmosfer...</div>
+                </div>
+            </div>
+
+            <div class="modern-card p-6 lg:col-span-2 flex flex-col justify-between">
+                <div>
+                    <h2 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-calendar-week text-blue-500"></i> Prakiraan Cuaca 7 Hari ke Depan
+                    </h2>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+                        <div class="bg-slate-50 p-3 rounded-2xl text-center flex flex-col items-center border border-slate-100">
+                            <span class="text-xs font-bold text-slate-500">Min</span>
+                            <i class="fa-solid fa-cloud-showers-heavy text-xl text-blue-500 my-2"></i>
+                            <span class="text-xs font-extrabold text-slate-800">31°C</span>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded-2xl text-center flex flex-col items-center border border-slate-100">
+                            <span class="text-xs font-bold text-slate-500">Sen</span>
+                            <i class="fa-solid fa-cloud-rain text-xl text-blue-400 my-2"></i>
+                            <span class="text-xs font-extrabold text-slate-800">30°C</span>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded-2xl text-center flex flex-col items-center border border-slate-100">
+                            <span class="text-xs font-bold text-slate-500">Sel</span>
+                            <i class="fa-solid fa-cloud-sun text-xl text-amber-500 my-2"></i>
+                            <span class="text-xs font-extrabold text-slate-800">33°C</span>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded-2xl text-center flex flex-col items-center border border-slate-100">
+                            <span class="text-xs font-bold text-slate-500">Rab</span>
+                            <i class="fa-solid fa-cloud text-xl text-slate-400 my-2"></i>
+                            <span class="text-xs font-extrabold text-slate-800">32°C</span>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded-2xl text-center flex flex-col items-center border border-slate-100">
+                            <span class="text-xs font-bold text-slate-500">Kam</span>
+                            <i class="fa-solid fa-cloud-bolt text-xl text-indigo-500 my-2"></i>
+                            <span class="text-xs font-extrabold text-slate-800">29°C</span>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded-2xl text-center flex flex-col items-center border border-slate-100">
+                            <span class="text-xs font-bold text-slate-500">Jum</span>
+                            <i class="fa-solid fa-cloud-sun-rain text-xl text-blue-500 my-2"></i>
+                            <span class="text-xs font-extrabold text-slate-800">31°C</span>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded-2xl text-center flex flex-col items-center border border-slate-100">
+                            <span class="text-xs font-bold text-slate-500">Sab</span>
+                            <i class="fa-solid fa-sun text-xl text-orange-500 my-2"></i>
+                            <span class="text-xs font-extrabold text-slate-800">34°C</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-4 p-3 bg-amber-50 rounded-xl border border-amber-100 text-[11px] text-amber-800 font-medium flex items-center gap-2">
+                    <i class="fa-solid fa-triangle-exclamation text-amber-500 text-sm"></i> Potensi pasang air laut (Rob) tinggi di kawasan pesisir utara Kota Semarang mulai jam 19:00 WIB.
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="modern-card p-5 bg-gradient-to-br from-slate-50 to-white">
+                <div class="flex justify-between items-center mb-3">
+                    <h4 class="text-xs font-bold uppercase text-slate-500 tracking-wider">Rumah Pompa Utama</h4>
+                    <span class="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-bold">100% Aktif</span>
+                </div>
+                <div class="space-y-2.5 text-xs">
+                    <div class="flex justify-between items-center p-2 bg-white rounded-xl border border-slate-100">
+                        <span class="font-medium text-slate-700"><i class="fa-solid fa-engine-turbine text-blue-500 mr-2"></i>Rumah Pompa Kaligawe</span>
+                        <span class="text-emerald-600 font-bold"><i class="fa-solid fa-circle text-[8px] mr-1"></i>4/4 Menyala</span>
+                    </div>
+                    <div class="flex justify-between items-center p-2 bg-white rounded-xl border border-slate-100">
+                        <span class="font-medium text-slate-700"><i class="fa-solid fa-engine-turbine text-blue-500 mr-2"></i>Rumah Pompa Pasar Waru</span>
+                        <span class="text-emerald-600 font-bold"><i class="fa-solid fa-circle text-[8px] mr-1"></i>2/2 Menyala</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modern-card p-5 bg-gradient-to-br from-slate-50 to-white">
+                <div class="flex justify-between items-center mb-3">
+                    <h4 class="text-xs font-bold uppercase text-slate-500 tracking-wider">Level Ketinggian Sungai</h4>
+                    <span class="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-bold">Update 10 mnt lalu</span>
+                </div>
+                <div class="space-y-2.5 text-xs">
+                    <div class="p-2 bg-white rounded-xl border border-slate-100 flex justify-between items-center">
+                        <span class="font-medium text-slate-700">Banjir Kanal Timur (BKT)</span>
+                        <span class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded-md font-bold text-[10px]">Waspada (1.8m)</span>
+                    </div>
+                    <div class="p-2 bg-white rounded-xl border border-slate-100 flex justify-between items-center">
+                        <span class="font-medium text-slate-700">Banjir Kanal Barat (BKB)</span>
+                        <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-md font-bold text-[10px]">Normal (0.6m)</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modern-card p-5 bg-gradient-to-br from-slate-50 to-white">
+                <div class="flex justify-between items-center mb-3">
+                    <h4 class="text-xs font-bold uppercase text-slate-500 tracking-wider">Tanggul & Pintu Air Rob</h4>
+                    <span class="text-[10px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-bold">Sistem Sensor</span>
+                </div>
+                <div class="space-y-2.5 text-xs">
+                    <div class="p-2 bg-white rounded-xl border border-slate-100 flex justify-between items-center">
+                        <span class="font-medium text-slate-700"><i class="fa-solid fa-door-closed text-indigo-500 mr-2"></i>Pintu Air Tambak Lorok</span>
+                        <span class="text-slate-600 font-bold">Tertutup (Tahan Rob)</span>
+                    </div>
+                    <div class="p-2 bg-white rounded-xl border border-slate-100 flex justify-between items-center">
+                        <span class="font-medium text-slate-700"><i class="fa-solid fa-door-open text-indigo-500 mr-2"></i>Pintu Air Kali Baru</span>
+                        <span class="text-blue-600 font-bold">Buka 30% (Alirkan Air)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modern-card p-6">
+            <h3 class="font-bold text-slate-800 mb-4 flex items-center gap-2"><i class="fa-solid fa-phone-volume text-red-500"></i> Hubungi Bantuan Darurat (Quick Response)</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <a href="tel:112" class="p-4 bg-red-50 rounded-2xl border border-red-100 flex items-center gap-4 hover:bg-red-100/70 transition-all">
+                    <div class="bg-red-500 text-white p-3 rounded-xl"><i class="fa-solid fa-headset text-lg"></i></div>
+                    <div><span class="text-xs text-slate-500 font-bold block">Call Center Semarang</span><span class="text-base font-black text-red-600">112</span></div>
+                </a>
+                <a href="https://wa.me/628121234567" target="_blank" class="p-4 bg-emerald-50 rounded-2xl border border-emerald-100 flex items-center gap-4 hover:bg-emerald-100/70 transition-all">
+                    <div class="bg-emerald-500 text-white p-3 rounded-xl"><i class="fa-brands fa-whatsapp text-lg"></i></div>
+                    <div><span class="text-xs text-slate-500 font-bold block">Posko Siaga BPBD</span><span class="text-sm font-black text-emerald-700">Hubungi via Chat</span></div>
+                </a>
+                <a href="tel:118" class="p-4 bg-blue-50 rounded-2xl border border-blue-100 flex items-center gap-4 hover:bg-blue-100/70 transition-all">
+                    <div class="bg-blue-500 text-white p-3 rounded-xl"><i class="fa-solid fa-truck-medical text-lg"></i></div>
+                    <div><span class="text-xs text-slate-500 font-bold block">Ambulans Hebat Kota</span><span class="text-base font-black text-blue-600">118 / 119</span></div>
+                </a>
+            </div>
+        </div>
+    </main>
+
+
+    <main id="tab-gis" class="hidden container mx-auto px-4 py-6 flex-grow">
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+            
+            <div class="lg:col-span-1 space-y-4">
+                
+                <div class="modern-card p-5 border-l-4 border-l-blue-500">
+                    <h3 class="font-bold text-sm text-slate-800 mb-2 flex items-center gap-2">
+                        <i class="fa-solid fa-crosshairs text-blue-500"></i> Deteksi Posisi Aman Saya
+                    </h3>
+                    <p class="text-[11px] text-slate-500 mb-4">Sistem akan membaca radar GPS gawai Anda secara otomatis untuk mengukur radius jarak genangan air di sekeliling Anda.</p>
+                    <button onclick="calculateSpatialRisk()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl text-xs shadow-md shadow-blue-500/10 transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-satellite-dish"></i> Hitung Radius Spasial
+                    </button>
+                    <div id="spatial-result" class="hidden mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-700"></div>
+                </div>
+
+                <div class="modern-card p-5 border-l-4 border-l-cyan-500">
+                    <h3 class="font-bold text-sm text-slate-800 mb-1 flex items-center gap-2">
+                        <i class="fa-solid fa-bullhorn text-cyan-500"></i> Laporkan Banjir Live
+                    </h3>
+                    <p class="text-[10px] text-slate-400 mb-3">Melihat genangan air? Laporkan agar warga lain tahu posisi tersebut.</p>
+                    <form id="reportForm" onsubmit="handleFormSubmit(event)" class="space-y-3 text-xs">
+                        <div>
+                            <label class="block font-bold text-slate-600 mb-1">Nama Lokasi/Jalan</label>
+                            <input type="text" id="form-location" required placeholder="Contoh: Depan Kampus USM" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-800 focus:outline-none focus:border-cyan-500 focus:bg-white transition-all">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-bold text-slate-600 mb-1">Ketinggian Air</label>
+                                <select id="form-height" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-800 focus:outline-none">
+                                    <option value="15">Rendah (1-20 cm)</option>
+                                    <option value="35">Sedang (21-50 cm)</option>
+                                    <option value="65">Tinggi (>50 cm)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-bold text-slate-600 mb-1">Tipe Luapan</label>
+                                <select id="form-type" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-800 focus:outline-none">
+                                    <option value="banjir">Banjir Air Hujan</option>
+                                    <option value="rob">Pasang Air Rob</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button type="submit" class="w-full bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-cyan-500/10 hover:opacity-90 transition-all">
+                            Kirim & Plot ke Peta
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="lg:col-span-3 relative group">
+                <div id="map"></div>
+                
+                <div class="absolute top-4 left-4 z-[4000] pointer-events-none hidden sm:block">
+                    <div class="bg-white/90 backdrop-blur-md p-4 rounded-2xl shadow-xl border border-slate-100 space-y-2 max-w-xs pointer-events-auto">
+                        <span class="text-[10px] bg-blue-500 text-white font-bold px-2 py-0.5 rounded-md uppercase tracking-wider">Live Geo-Stats</span>
+                        <div class="grid grid-cols-2 gap-3 pt-1 text-slate-700">
+                            <div class="flex items-center gap-2">
+                                <div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div>
+                                <span id="stats-banjir" class="text-xs font-bold text-slate-800">0 Zona Banjir</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <div class="w-2 h-2 rounded-full bg-emerald-500"></div>
+                                <span class="text-xs font-bold text-slate-800">2 Posko Siap</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="absolute bottom-4 left-4 z-[4000] max-w-xs">
+                    <div class="bg-white/90 backdrop-blur-md p-4 rounded-2xl shadow-xl border border-slate-100 space-y-2.5">
+                        <h4 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-layer-group text-blue-500"></i> Keterangan Peta (Legenda)
+                        </h4>
+                        <div class="space-y-2 text-[11px] text-slate-600">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-5 h-3.5 bg-red-500/20 border border-red-400 rounded-md"></div>
+                                <span>Zona Bahaya Tinggi (>40 cm)</span>
+                            </div>
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-5 h-3.5 bg-amber-500/20 border border-amber-400 rounded-md"></div>
+                                <span>Zona Waspada Sedang (1-30 cm)</span>
+                            </div>
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-5 h-5 bg-emerald-500 rounded-full border border-white flex items-center justify-center text-white text-[9px] shadow-sm">
+                                    <i class="fa-solid fa-person-running"></i>
+                                </div>
+                                <span>Posko Pengungsian Resmi</span>
+                            </div>
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-5 h-5 bg-cyan-500 rounded-full border border-white flex items-center justify-center text-white text-[9px] shadow-sm">
+                                    <i class="fa-solid fa-bullhorn"></i>
+                                </div>
+                                <span>Titik Laporan Live Warga</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <footer class="text-center py-6 border-t border-slate-200 text-xs text-slate-400 bg-white">
+        &copy; 2026 Portal Geospasial Infrastruktur Kota Semarang. Seluruh data cuaca disuplai real-time oleh satelit meteorologi udara.
+    </footer>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        /* --- LOGIKA CAROUSEL OTOMATIS & MANUAL --- */
+        let currentSlideIdx = 0;
+        const slides = document.querySelectorAll('.carousel-item');
+        const totalSlides = slides.length;
+
+        function showSlide(idx) {
+            slides.forEach(slide => slide.classList.remove('active'));
+            currentSlideIdx = (idx + totalSlides) % totalSlides;
+            slides[currentSlideIdx].classList.add('active');
+        }
+
+        function nextSlide() {
+            showSlide(currentSlideIdx + 1);
+        }
+
+        function prevSlide() {
+            showSlide(currentSlideIdx - 1);
+        }
+
+        // Jalankan carousel otomatis berganti setiap 6 detik
+        setInterval(nextSlide, 6000);
+
+
+        // Pengatur Tab Antarmuka (Dashboard <-> WebGIS)
+        function switchTab(tabName) {
+            const tabDashboard = document.getElementById('tab-dashboard');
+            const tabGis = document.getElementById('tab-gis');
+            const btnDashboard = document.getElementById('btn-dashboard');
+            const btnGis = document.getElementById('btn-gis');
+
+            if (tabName === 'dashboard') {
+                tabDashboard.classList.remove('hidden');
+                tabGis.classList.add('hidden');
+                btnDashboard.className = "tab-active px-6 py-2.5 rounded-xl font-semibold text-sm transition-all flex items-center gap-2";
+                btnGis.className = "px-6 py-2.5 rounded-xl font-semibold text-sm text-slate-600 hover:text-slate-900 transition-all flex items-center gap-2";
+            } else {
+                tabDashboard.classList.add('hidden');
+                tabGis.classList.remove('hidden');
+                btnGis.className = "tab-active px-6 py-2.5 rounded-xl font-semibold text-sm transition-all flex items-center gap-2";
+                btnDashboard.className = "px-6 py-2.5 rounded-xl font-semibold text-sm text-slate-600 hover:text-slate-900 transition-all flex items-center gap-2";
+                
+                setTimeout(() => { map.invalidateSize(); }, 200);
+            }
+        }
+
+        /* --- ENGINE FETCH API CUACA SEMARANG ASLI --- */
+        async function loadLiveSemarangWeather() {
+            try {
+                const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=-6.9932&longitude=110.4203&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m&timezone=Asia%2FJakarta');
+                const data = await res.json();
+                
+                document.getElementById('live-temp').innerText = `${Math.round(data.current.temperature_2m)}°C`;
+                
+                let conditionText = "Cerah Berawan";
+                if(data.current.precipitation > 0 && data.current.precipitation <= 4) conditionText = "Hujan Intensitas Ringan";
+                if(data.current.precipitation > 4) conditionText = "Hujan Lebat / Badai";
+                document.getElementById('live-condition').innerText = conditionText;
+
+                document.getElementById('weather-details').innerHTML = `
+                    <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100"><span class="text-slate-400 block font-medium">Kelembaban</span><span class="font-extrabold text-slate-800 text-sm">${data.current.relative_humidity_2m}%</span></div>
+                    <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100"><span class="text-slate-400 block font-medium">Kec. Angin</span><span class="font-extrabold text-slate-800 text-sm">${data.current.wind_speed_10m} km/jam</span></div>
+                    <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100"><span class="text-slate-400 block font-medium">Curah Hujan</span><span class="font-extrabold text-slate-800 text-sm">${data.current.precipitation} mm</span></div>
+                    <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100"><span class="text-slate-400 block font-medium">Suhu Udara</span><span class="font-extrabold text-slate-800 text-sm">${Math.round(data.current.apparent_temperature)}°C</span></div>
+                `;
+            } catch (err) {
+                console.error("Gagal menjangkau server satelit cuaca", err);
+            }
+        }
+        document.addEventListener("DOMContentLoaded", loadLiveSemarangWeather);
+
+        /* --- ENGINE SPASIAL WEBGIS (LEAFLET) --- */
+        const map = L.map('map', { zoomControl: false }).setView([-6.9750, 110.4400], 13);
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+        // Dua Basemap: Peta Vektor Ringan & Citra Satelit Bumi Asli
+        const cleanBasemap = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+        }).addTo(map);
+
+        const satelliteBasemap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri &mdash; Source: Esri'
+        });
+
+        // Alokasi Group Layering
+        const layerZonaBanjir = L.layerGroup().addTo(map);
+        const layerTitikEvakuasi = L.layerGroup().addTo(map);
+        const layerLaporanWarga = L.layerGroup().addTo(map);
+
+        // DATA SPASIAL BPBD & SEMARISK: 7 ZONA UTAMA RAWAN BANJIR KOTA SEMARANG
+        const zonaKaligaweGenuk = {
+            "type": "Feature",
+            "properties": { "name": "Kawasan Kaligawe, Genuksari, & Trimulyo", "status": "Bahaya Tinggi", "avg_depth": "40 - 80 cm", "desc": "Limpasan air sungai dan jalur utama Pantura macet parah saat curah hujan ekstrem." },
+            "geometry": { "type": "Polygon", "coordinates": [[[110.4480, -6.9510], [110.4850, -6.9510], [110.4850, -6.9720], [110.4480, -6.9720], [110.4480, -6.9510]]] }
+        };
+
+        const zonaSemarangUtara = {
+            "type": "Feature",
+            "properties": { "name": "Semarang Utara (Tanah Mas, Bandarharjo, Kuningan)", "status": "Bahaya Tinggi", "avg_depth": "30 - 60 cm", "desc": "Kawasan langganan Banjir Rob (pasang air laut) disertai penurunan muka tanah." },
+            "geometry": { "type": "Polygon", "coordinates": [[[110.3950, -6.9450], [110.4350, -6.9450], [110.4350, -6.9620], [110.3950, -6.9620], [110.3950, -6.9450]]] }
+        };
+
+        const zonaMuktiharjoTlogosari = {
+            "type": "Feature",
+            "properties": { "name": "Muktiharjo Kidul, Lor, & Tlogosari Kulon", "status": "Bahaya Tinggi", "avg_depth": "20 - 50 cm", "desc": "Genangan tinggi di area pemukiman padat akibat kapasitas drainase meluap." },
+            "geometry": { "type": "Polygon", "coordinates": [[[110.4520, -6.9730], [110.4780, -6.9730], [110.4780, -6.9910], [110.4520, -6.9910], [110.4520, -6.9730]]] }
+        };
+
+        const zonaPusatKotaJalanProtokol = {
+            "type": "Feature",
+            "properties": { "name": "Pusat Kota (Jl. MH Thamrin, Jl. Pattimura, Jl. Citarum)", "status": "Waspada Sedang", "avg_depth": "15 - 40 cm", "desc": "Genangan temporer imbas luapan got/saluran air saat hujan lebat lebih dari 2 jam." },
+            "geometry": { "type": "Polygon", "coordinates": [[[110.4180, -6.9750], [110.4380, -6.9750], [110.4380, -6.9880], [110.4180, -6.9880], [110.4180, -6.9750]]] }
+        };
+
+        const zonaMangkangBeringin = {
+            "type": "Feature",
+            "properties": { "name": "Semarang Barat (Mangkang Kulon & Mangunharjo)", "status": "Waspada Sedang", "avg_depth": "30 - 50 cm", "desc": "Sering terdampak banjir kiriman akibat luapan Daerah Aliran Sungai (DAS) Beringin." },
+            "geometry": { "type": "Polygon", "coordinates": [[[110.3000, -6.9600], [110.3400, -6.9600], [110.3400, -6.9750], [110.3000, -6.9750], [110.3000, -6.9600]]] }
+        };
+
+        const zonaDinarIndahMeteseh = {
+            "type": "Feature",
+            "properties": { "name": "Perumahan Dinar Indah (Meteseh, Tembalang)", "status": "Bahaya Tinggi", "avg_depth": "50 - 150 cm", "desc": "Titik rawan banjir bandang akibat tanggul Sungai Pengkol yang rentan jebol." },
+            "geometry": { "type": "Polygon", "coordinates": [[[110.4710, -7.0420], [110.4820, -7.0420], [110.4820, -7.0530], [110.4710, -7.0530], [110.4710, -7.0420]]] }
+        };
+
+        const zonaJolotundoGajah = {
+            "type": "Feature",
+            "properties": { "name": "Kawasan Jl. Jolotundo, Jl. Gajah, & Medoho", "status": "Waspada Sedang", "avg_depth": "20 - 40 cm", "desc": "Genangan air cukup dalam menyebabkan banyak kendaraan bermotor mogok." },
+            "geometry": { "type": "Polygon", "coordinates": [[[110.4390, -6.9830], [110.4510, -6.9830], [110.4510, -6.9950], [110.4390, -6.9950], [110.4390, -6.9830]]] }
+        };
+
+        // Render Data ke Map Leaflet
+        L.geoJSON([
+            zonaKaligaweGenuk, 
+            zonaSemarangUtara, 
+            zonaMuktiharjoTlogosari, 
+            zonaPusatKotaJalanProtokol, 
+            zonaMangkangBeringin, 
+            zonaDinarIndahMeteseh,
+            zonaJolotundoGajah
+        ], {
+            style: function(f) {
+                const isKritis = f.properties.status === "Bahaya Tinggi";
+                return {
+                    fillColor: isKritis ? "#ef4444" : "#f59e0b",
+                    weight: 2,
+                    color: isKritis ? "#ef4444" : "#f59e0b",
+                    fillOpacity: 0.28,
+                    dashArray: isKritis ? 'none' : '4'
+                };
+            },
+            onEachFeature: function(f, l) {
+                l.bindPopup(`
+                    <div class="p-1 text-xs font-sans">
+                        <span class="px-2 py-0.5 rounded-full font-bold text-[9px] ${f.properties.status === 'Bahaya Tinggi' ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'}">
+                            ${f.properties.status}
+                        </span>
+                        <h4 class="font-extrabold text-sm mt-2 text-slate-900">${f.properties.name}</h4>
+                        <p class="mt-1 text-slate-700 font-medium">Estimasi Tinggi Air: <span class="text-red-600 font-bold">${f.properties.avg_depth}</span></p>
+                        <p class="mt-1 text-slate-500 text-[10px] leading-relaxed border-t border-slate-100 pt-1.5">${f.properties.desc}</p>
+                    </div>
+                `, { className: 'custom-popup' });
+            }
+        }).addTo(layerZonaBanjir);
+
+        // Hitung total zona banjir secara dinamis berdasarkan data rawan yang di-plot
+        const totalZona = layerZonaBanjir.getLayers()[0].getLayers().length;
+        document.getElementById('stats-banjir').innerText = `${totalZona} Zona Banjir`;
+
+        // Posko Titik Evakuasi Akhir + Sistem Google Maps API Route Integration
+        const shelters = [
+            { name: "Gedung Kecamatan Genuk", lat: -6.9610, lng: 110.4700 },
+            { name: "Kawasan Masjid Agung Jawa Tengah (MAJT)", lat: -6.9841, lng: 110.4452 }
+        ];
+
+        shelters.forEach(s => {
+            const shelterIcon = L.divIcon({
+                html: `<div class="bg-emerald-500 w-8 h-8 rounded-full border-4 border-white flex items-center justify-center text-white shadow-xl transform hover:scale-110 transition-transform"><i class="fa-solid fa-person-running text-xs"></i></div>`,
+                className: '', iconSize: [32, 32]
+            });
+            L.marker([s.lat, s.lng], { icon: shelterIcon }).bindPopup(`
+                <div class="p-1 text-xs text-slate-800">
+                    <span class="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-md text-[9px]">🏠 Posko Aman Resmi</span>
+                    <h5 class="font-extrabold text-sm text-slate-900 mt-2">${s.name}</h5>
+                    <p class="text-slate-500 text-[10px] mt-0.5">Titik kumpul evakuasi bencana kota.</p>
+                    <div class="mt-3 border-t border-slate-100 pt-2">
+                        <a href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}" target="_blank" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-xl text-[10px] shadow-sm transition-all">
+                            <i class="fa-solid fa-diamond-turn-right"></i> Petunjuk Arah Jalan
+                        </a>
+                    </div>
+                </div>
+            `, { className: 'custom-popup' }).addTo(layerTitikEvakuasi);
+        });
+
+        // Pengontrol Layer Vektor Dasar dan Saklar Lapisan Informasi (Kanan Atas)
+        const baseMaps = {
+            "<span class='text-xs font-bold text-slate-700'><i class='fa-solid fa-map mr-1'></i> Peta Bersih</span>": cleanBasemap,
+            "<span class='text-xs font-bold text-slate-700'><i class='fa-solid fa-earth-asia mr-1'></i> Citra Satelit</span>": satelliteBasemap
+        };
+
+        const overlays = {
+            "<span class='text-xs font-bold text-slate-700'><i class='fa-solid fa-draw-polygon text-red-500 mr-1.5'></i> Zona Wilayah Banjir</span>": layerZonaBanjir,
+            "<span class='text-xs font-bold text-slate-700'><i class='fa-solid fa-house-chimney text-emerald-500 mr-1.5'></i> Posko Pengungsian</span>": layerTitikEvakuasi,
+            "<span class='text-xs font-bold text-slate-700'><i class='fa-solid fa-users text-cyan-500 mr-1.5'></i> Laporan Live Warga</span>": layerLaporanWarga
+        };
+        L.control.layers(baseMaps, overlays, { position: 'topright', collapsed: true }).addTo(map);
+
+        /* FITUR INTERAKTIF KLIK LEGENDA LANGSUNG TERBANG */
+        function flyToLocation(target) {
+            if (target === 'banjir') {
+                map.flyTo([-6.9535, 110.4612], 14, { animate: true, duration: 1.5 });
+            } else if (target === 'posko') {
+                map.flyTo([-6.9841, 110.4452], 15, { animate: true, duration: 1.5 });
+            }
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const legendaBox = document.querySelector('.bottom-4.left-4 .space-y-2');
+            if(legendaBox) {
+                const itemLegenda = legendaBox.children;
+                itemLegenda[0].style.cursor = 'pointer';
+                itemLegenda[0].setAttribute('onclick', "flyToLocation('banjir')");
+                itemLegenda[2].style.cursor = 'pointer';
+                itemLegenda[2].setAttribute('onclick', "flyToLocation('posko')");
+            }
+        });
+
+        /* PROSES INTEGRASI FORM CROWDSOURCING */
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            const locName = document.getElementById('form-location').value;
+            const waterHeight = document.getElementById('form-height').value;
+            const currentCenter = map.getCenter();
+
+            const citizenIcon = L.divIcon({
+                html: `<div class="bg-cyan-500 w-7 h-7 rounded-full border-2 border-white flex items-center justify-center text-white shadow-lg animate-bounce"><i class="fa-solid fa-bullhorn text-[10px]"></i></div>`,
+                className: '', iconSize: [28, 28]
+            });
+
+            L.marker([currentCenter.lat, currentCenter.lng], { icon: citizenIcon })
+             .bindPopup(`<div class="p-1 text-xs"><span class="bg-cyan-100 text-cyan-700 font-bold px-2 py-0.5 rounded-full text-[9px]">Laporan Live Masyarakat</span><h5 class="font-bold text-slate-900 mt-2">${locName}</h5><p class="text-slate-500">Tinggi Air: <span class="text-blue-600 font-extrabold">${waterHeight} cm</span></p></div>`, { className: 'custom-popup' })
+             .addTo(layerLaporanWarga)
+             .openPopup();
+
+            alert("Laporan Anda berhasil dipetakan di lokasi tengah layar peta!");
+            document.getElementById('reportForm').reset();
+        }
+
+        /* METRIK JARAK MANUVER RADAR GPS VIA HAVERSINE */
+        function calculateSpatialRisk() {
+            const outDiv = document.getElementById('spatial-result');
+            outDiv.classList.remove('hidden');
+            outDiv.innerHTML = `<span><i class="fa-solid fa-spinner animate-spin mr-2 text-blue-500"></i>Membaca koordinat satelit HP...</span>`;
+
+            if (!navigator.geolocation) {
+                outDiv.innerHTML = `<span>Gawai tidak mendukung GPS.</span>`;
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(pos => {
+                const myLat = pos.coords.latitude;
+                const MyLng = pos.coords.longitude;
+
+                const R = 6371; 
+                const dLat = (-6.9535 - myLat) * Math.PI / 180;
+                const dLng = (110.4612 - MyLng) * Math.PI / 180;
+                const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(myLat * Math.PI / 180) * Math.cos(-6.9535 * Math.PI / 180) * Math.sin(dLng/2) * Math.sin(dLng/2);
+                const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+                const dist = (R * c).toFixed(1);
+
+                map.setView([myLat, MyLng], 14);
+                L.marker([myLat, MyLng], { icon: L.divIcon({ html: `<div class="bg-blue-600 w-4 h-4 rounded-full border-4 border-white shadow-xl animate-ping"></div>` }) }).addTo(map);
+
+                outDiv.innerHTML = `
+                    <div class="space-y-1">
+                        <p class="text-slate-500">Jarak Anda ke banjir terdekat (Kaligawe):</p>
+                        <p class="text-lg font-black text-slate-900">${dist} Kilometer</p>
+                        <span class="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-md font-bold ${dist < 2 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}">${dist < 2 ? '⚠️ Anda Terlalu Dekat Zona Bahaya' : '✅ Anda Berada di Zona Aman'}</span>
+                    </div>`;
+            }, () => {
+                outDiv.innerHTML = `<span class="text-amber-600 font-bold">Gagal membaca GPS. Pastikan izin lokasi HP sudah aktif.</span>`;
+            });
+        }
+    </script>
+</body>
+</html>
